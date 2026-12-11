@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>가족이 공유한 요금제 · 갈아줘</title>
+<style>body{max-width:34rem;margin:12vh auto;padding:1.5rem;font:1rem/1.6 system-ui;color:#191f28}a[hidden]{display:none}h1{font-size:1.6rem}a{display:inline-block;background:#237a50;color:white;padding:.8rem 1.2rem;border-radius:.65rem;text-decoration:none}</style>
+<h1>가족이 공유한 요금제</h1>
+<p id="status">공유한 링크를 확인하고 있어요.</p>
+<a id="seller" hidden rel="noreferrer">판매처에서 조건 확인하기</a>
+<script>
+const params = new URL(location.href).searchParams;
+let source;
+try { source = new URL(params.get('source')); } catch {}
+const paths = {
+  'www.egmobile.co.kr': /^\/charge\/view\/[A-Za-z0-9]{32}$/,
+  'www.moyoplan.com': /^\/plans\/\d+$/,
+  'www.phoneb.co.kr': /^\/detail\/\d+$/,
+  'www.smartel.kr': /^\/phoneplan\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/,
+};
+const directPlan = (['www.insmobile.co.kr','siwolmobile.com'].includes(source?.hostname) && source.pathname === '/rateplan_view.do' && /^\?no=[1-9][0-9]{0,9}$/.test(source.search)) ||
+  (source?.hostname === 'www.tplusmobile.com' && source.pathname === '/main/rate/plan_details' && /^\?seq=[0-9A-F]{128}$/.test(source.search));
+if (params.getAll('source').length === 1 && params.getAll('plan').length === 1 &&
+    source?.protocol === 'https:' && !source.username && !source.password &&
+    !source.port && !source.hash && (directPlan || (!source.search && Object.hasOwn(paths,source.hostname) && paths[source.hostname].test(source.pathname)))) {
+  document.getElementById('status').textContent = '판매처에서 가격과 할인 종료일을 확인해 주세요. 가입과 본인인증은 이 휴대폰에서 직접 진행해요.';
+  const link = document.getElementById('seller');
+  link.href = source.href;
+  link.hidden = false;
+} else {
+  document.getElementById('status').textContent = '확인할 수 없는 링크예요. 가족에게 요금제 링크를 다시 요청해 주세요.';
+}
+</script>
+</html>
