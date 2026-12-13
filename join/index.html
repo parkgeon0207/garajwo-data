@@ -1,34 +1,97 @@
 <!doctype html>
 <html lang="ko">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
 <title>가족이 공유한 요금제 · 갈아줘</title>
-<style>body{max-width:34rem;margin:12vh auto;padding:1.5rem;font:1rem/1.6 system-ui;color:#191f28}a[hidden]{display:none}h1{font-size:1.6rem}a{display:inline-block;background:#237a50;color:white;padding:.8rem 1.2rem;border-radius:.65rem;text-decoration:none}</style>
-<h1>가족이 공유한 요금제</h1>
-<p id="status">공유한 링크를 확인하고 있어요.</p>
-<a id="seller" hidden rel="noreferrer">판매처에서 조건 확인하기</a>
+<style>
+  * { box-sizing: border-box }
+  [hidden] { display: none }
+  body { margin: 0; padding: 8vh 16px; font: 1rem/1.6 system-ui,sans-serif; color: #191f28; background: #f5f6f8 }
+  main { max-width: 30rem; margin: auto; padding: clamp(20px,6vw,36px); border-radius: 22px; background: white; overflow-wrap: anywhere }
+  strong { color: #1a7047 }
+  h1 { margin: .25em 0 1em; font-size: 1.45rem; line-height: 1.4; letter-spacing: -.04em }
+  h2 { margin: .2em 0; font-size: 1.2rem; line-height: 1.45 }
+  section { padding: 16px; border-radius: 14px; background: #eff8f2 }
+  p { color: #465263; word-break: keep-all }
+  a, button { display: block; width: 100%; margin-top: 24px; padding: .9rem; border: 0; border-radius: 12px; background: #237a50; color: white; font: inherit; font-weight: 700; text-align: center; text-decoration: none; cursor: pointer }
+  :focus-visible { outline: 3px solid #1357ad; outline-offset: 3px }
+</style>
+</head>
+<body>
+<main>
+  <strong>갈아줘</strong>
+  <h1>가족이 공유한 요금제</h1>
+  <section id="product" hidden>
+    <strong id="provider"></strong>
+    <h2 id="name"></h2>
+    <span id="channel"></span>
+  </section>
+  <p id="status" role="status">공유한 링크를 확인하고 있어요.</p>
+  <noscript>요금제를 확인하려면 브라우저에서 자바스크립트를 켜 주세요.</noscript>
+  <a id="seller" hidden rel="noreferrer">판매처에서 조건 확인하기</a>
+  <button id="retry" type="button" hidden>다시 확인</button>
+</main>
 <script>
+const element = id => document.getElementById(id);
 const params = new URL(location.href).searchParams;
-let source;
-try { source = new URL(params.get('source')); } catch {}
-const paths = {
-  'www.egmobile.co.kr': /^\/charge\/view\/[A-Za-z0-9]{32}$/,
-  'www.moyoplan.com': /^\/plans\/\d+$/,
-  'www.phoneb.co.kr': /^\/detail\/\d+$/,
-  'www.smartel.kr': /^\/phoneplan\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/,
-};
-const directPlan = (['www.insmobile.co.kr','siwolmobile.com'].includes(source?.hostname) && source.pathname === '/rateplan_view.do' && /^\?no=[1-9][0-9]{0,9}$/.test(source.search)) ||
-  (source?.hostname === 'www.tplusmobile.com' && source.pathname === '/main/rate/plan_details' && /^\?seq=[0-9A-F]{128}$/.test(source.search));
-if (params.getAll('source').length === 1 && params.getAll('plan').length === 1 &&
-    source?.protocol === 'https:' && !source.username && !source.password &&
-    !source.port && !source.hash && (directPlan || (!source.search && Object.hasOwn(paths,source.hostname) && paths[source.hostname].test(source.pathname)))) {
-  document.getElementById('status').textContent = '판매처에서 가격과 할인 종료일을 확인해 주세요. 가입과 본인인증은 이 휴대폰에서 직접 진행해요.';
-  const link = document.getElementById('seller');
-  link.href = source.href;
-  link.hidden = false;
-} else {
-  document.getElementById('status').textContent = '확인할 수 없는 링크예요. 가족에게 요금제 링크를 다시 요청해 주세요.';
+const id = params.get('plan');
+const source = params.get('source');
+const supported = [
+  /^https:\/\/www\.egmobile\.co\.kr\/charge\/view\/[A-Za-z0-9]{32}$/,
+  /^https:\/\/www\.moyoplan\.com\/plans\/\d+$/,
+  /^https:\/\/www\.phoneb\.co\.kr\/detail\/\d+$/,
+  /^https:\/\/www\.smartel\.kr\/phoneplan\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/,
+  /^https:\/\/(?:www\.insmobile\.co\.kr|siwolmobile\.com)\/rateplan_view\.do\?no=[1-9]\d{0,9}$/,
+  /^https:\/\/www\.tplusmobile\.com\/main\/rate\/plan_details\?seq=[0-9A-F]{128}$/,
+];
+
+async function checkLink() {
+  const status = element('status');
+  if (location.href.includes('#') || [...params].length !== 2 || !id || !source ||
+      !supported.some(pattern => pattern.test(source))) {
+    status.textContent = '확인할 수 없는 링크예요. 가족에게 요금제 링크를 다시 요청해 주세요.';
+    return;
+  }
+  element('retry').hidden = true;
+  status.textContent = '요금제와 판매처를 확인하고 있어요.';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch('../telecom.market.json', {
+      credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-cache',
+      redirect: 'error', signal: controller.signal,
+    });
+    if (!response.ok) throw new Error('Catalog unavailable');
+    const {plans} = await response.json();
+    if (!Array.isArray(plans) || !plans.length) throw new Error('Empty catalog');
+    const matches = plans.filter(plan => plan.id === id);
+    if (matches.length !== 1 || matches[0].url !== source) {
+      status.textContent = '지금 목록에서 같은 요금제를 찾지 못했어요. 가족에게 새 링크를 요청해 주세요.';
+      return;
+    }
+    const plan = matches[0];
+    if (!plan.provider || !plan.name || !plan.network || !plan.source) throw new Error('Missing product details');
+    element('provider').textContent = plan.provider + ' · ' + plan.network + '망';
+    element('name').textContent = plan.name;
+    element('channel').textContent = '판매처  ' + plan.source;
+    element('product').hidden = false;
+    status.textContent = (plan.refreshFailed ? '최근 가격을 불러오지 못했어요. ' : '') +
+      '판매처에서 할인 기간과 종료 후 요금을 확인해 주세요. 본인인증과 가입은 가입할 분이 직접 진행해요.';
+    const seller = element('seller');
+    seller.href = source;
+    seller.hidden = false;
+  } catch {
+    status.textContent = '지금 요금제 목록을 불러올 수 없어요. 인터넷 연결을 확인하고 다시 시도해 주세요.';
+    element('retry').hidden = false;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
+element('retry').addEventListener('click', checkLink);
+checkLink();
 </script>
+</body>
 </html>
